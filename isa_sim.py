@@ -1,0 +1,242 @@
+#Supported instruction: R-type: ADD, SUB, AND, OR, XOR, SLL, SRL, SRA, SLT, SLTU
+#                    I-type: ADDI, ANDI, ORI, XORI, SLLI, SRLI, SRAI, SLTI, SLTIU
+#                    Load: LW, LI
+#                    Store: SW
+#                    Branch: BEQ, BNE, BLT, BGE
+#                    J-type: JAL
+
+def exiting_routine():    
+    with open("tests/results/"+test_name+".res", "wb") as file:
+        for i in range(len(registerfile)):
+            reg = registerfile[i]
+            # ensure 32-bit two's complement signed value
+            reg32 = reg & 0xFFFFFFFF
+            if reg32 & 0x80000000:
+                reg32 -= 0x100000000
+            file.write(reg32.to_bytes(4, byteorder='little', signed=True))
+            #print(f"x{i}:", reg, sep="\t")
+    exit(0)
+
+def derive_funct3_r(funct3: str, funct7: str) -> str:
+    if funct3=="000":
+        if funct7=="0000000":
+            return "ADD"
+        elif funct7=="0100000":
+            return "SUB"
+        else:
+            raise Exception(f"invalid opcode: func7 '{funct7}', line {pc+1}")
+    elif funct3=="100":
+        return "XOR"
+    elif funct3=="110":
+        return "OR"
+    elif funct3=="111":
+        return "AND"
+    elif funct3=="001":
+        return "SLL"
+    elif funct3=="101":
+        if funct7=="0000000":
+            return "SRL"
+        elif funct7=="00100000":
+            return "SRA"
+        else:
+            raise Exception(f"invalid opcode: func7 '{funct7}', line {pc+1}")
+    elif funct3=="010":
+        return "SLT"
+    elif funct3=="011":
+        return "SLTU"
+    else:
+        raise Exception(f"invalid opcode: func3 '{funct3}', line {pc+1}")
+
+def derive_funct3_i(funct3: str, funct7: str) -> str:
+    if funct3=="000":
+        return "ADD"
+    elif funct3=="100":
+        return "XOR"
+    elif funct3=="110":
+        return "OR"
+    elif funct3=="111":
+        return "AND"
+    elif funct3=="001":
+        return "SLL"
+    elif funct3=="101":
+        if funct7=="0000000":
+            return "SRL"
+        elif funct7=="0100000":
+            return "SRA"
+        else:
+            raise Exception(f"invalid opcode: func7 '{funct7}', line {pc+1}")
+    elif funct3=="010":
+        return "SLT"
+    elif funct3=="011":
+        return "SLTU"
+    else:
+        raise Exception(f"invalid opcode: func3 '{funct3}', line {pc+1}")
+
+def decode_instruction(instruction: str) -> str:
+    global rd, registerfile, pc
+    
+    opcode = instruction[25:]
+    if opcode=="0110011": #R-type
+        funct7 = instruction[:7]
+        rs2 = int(instruction[7:12], 2)
+        rs1 = int(instruction[12:17], 2)
+        funct3 = instruction[17:20]
+        rd = int(instruction[20:25], 2)
+        ALUOpcode = derive_funct3_r(funct3, funct7)
+        #print(funct7, rs2, rs1, funct3, rd)
+        #print(opcode)
+        ALU(ALUOpcode, registerfile[rs1], registerfile[rs2])
+
+    elif opcode=="0010011": #I-type
+        funct3 = instruction[17:20]
+        rd = int(instruction[20:25], 2)
+        rs1 = int(instruction[12:17], 2)
+        funct7 = instruction[:7]
+        ALUOpcode = derive_funct3_i(funct3, funct7)
+        if ALUOpcode in ["SLL", "SRL", "SRA"]: # these functions only use 5 bits for the immidiate, other bits are funct7
+            imm = int(instruction[7:12], 2)
+            print(imm)
+        else:
+            imm = int(instruction[:12], 2)
+            if imm & (1 << 11): # sign-extend negative immediate
+                imm -= 1 << 12
+        ALU(ALUOpcode, registerfile[rs1], imm)
+    
+    elif opcode=="0000011": #Load I-type
+        funct3 = instruction[17:20]
+        rd = int(instruction[20:25], 2)
+        rs1 = int(instruction[12:17], 2)
+        imm = int(instruction[:12], 2)
+        if imm & (1 << 11): # sign-extend negative immediate
+            imm -= 1 << 12
+        address = registerfile[rs1] + imm
+        if funct3=="010": #LW
+            registerfile[rd] = data_memory[address]
+        else:
+            raise Exception(f"invalid opcode: func3 '{funct3}', line {pc+1}")
+    
+    elif opcode=="0110111": #Load U-type (LUI)
+        rd = int(instruction[20:25], 2)
+        imm = int(instruction[:20], 2)
+        registerfile[rd] = imm << 12
+    
+    elif opcode=="0100011": #S-type
+        funct3 = instruction[17:20]
+        rs1 = int(instruction[12:17], 2)
+        rs2 = int(instruction[7:12], 2)
+        imm_4_0 = instruction[20:25]
+        imm_11_5 = instruction[0:7]
+        imm = int(imm_11_5 + imm_4_0, 2)
+        if imm & (1 << 11): # sign-extend negative immediate
+            imm -= 1 << 12
+        address = registerfile[rs1] + imm
+        if funct3=="010": #SW
+            data_memory[address] = registerfile[rs2]
+        else:
+            raise Exception(f"invalid opcode: func3 '{funct3}', line {pc+1}")
+    
+    elif opcode=="1100011": #B-type
+        funct3 = instruction[17:20]
+        rs1 = int(instruction[12:17], 2)
+        rs2 = int(instruction[7:12], 2)
+        imm_4_1 = instruction[20:24]
+        imm_10_5 = instruction[1:7]
+        imm_11 = instruction[24]
+        imm_12 = instruction[0]
+        imm = (int(imm_12 + imm_11 + imm_10_5 + imm_4_1 + "0", 2)) #I hope this is right
+        if imm & (1 << 11): # sign-extend negative immediate
+            imm -= 1 << 12
+        if funct3=="000": #BEQ
+            if registerfile[rs1] == registerfile[rs2]:
+                pc += (imm // 4) - 1
+        elif funct3=="001": #BNE
+            if registerfile[rs1] != registerfile[rs2]:
+                pc += (imm // 4) - 1
+        elif funct3=="100": #BLT
+            if registerfile[rs1] < registerfile[rs2]:
+                pc += (imm // 4) - 1
+        elif funct3=="101": #BGE
+            if registerfile[rs1] >= registerfile[rs2]:
+                pc += (imm // 4) - 1
+        else:
+            raise Exception(f"invalid opcode: func3 '{funct3}', line {pc+1}")
+        
+    elif opcode=="1101111": #J-type
+        rd = int(instruction[20:25], 2)
+        imm_19_12 = instruction[12:20]
+        imm_11 = instruction[11]
+        imm_10_1 = instruction[1:11]
+        imm_20 = instruction[0]
+        imm = (int(imm_20 + imm_19_12 + imm_11 + imm_10_1 + "0", 2))
+        if imm & (1 << 11): # sign-extend negative immediate
+            imm -= 1 << 12
+        registerfile[rd] = (pc + 1)
+        pc += (imm // 4) - 1
+        
+    elif opcode=="1110011": #ECALL
+        if registerfile[17]==10: #a7==10
+            print("Program exited with ecall")
+            exiting_routine()
+
+    else:
+        raise Exception(f"invalid opcode '{opcode}' in line {pc+1}")
+    
+def ALU(opc: str, a: int, b: int) -> int:
+    global registerfile, rd
+
+    if opc=="ADD":
+        registerfile[rd] = a+b
+    elif opc=="SUB":
+        registerfile[rd] = a-b
+    elif opc=="XOR":
+        registerfile[rd] = a^b
+    elif opc=="OR":
+        registerfile[rd] = a|b
+    elif opc=="AND":
+        registerfile[rd] = a&b
+    elif opc=="SLL":
+        registerfile[rd] = a<<(b & 0x1F)
+    elif opc=="SRL":
+        registerfile[rd] = (a % 0x100000000) >> (b & 0x1F)
+    elif opc=="SRA":
+        registerfile[rd] = a >> (b & 0x1F)
+    elif opc=="SLT":
+        registerfile[rd] = 1 if a<b else 0
+    elif opc=="SLTU":
+        registerfile[rd] = 1 if (a%0x100000000)<(b%0x100000000) else 0
+    else:
+        raise Exception(f"invalid ALU opcode '{opc}' in line {pc+1}")
+
+### Register File
+rd = 0
+registerfile = [0] * 32
+
+### Instruction Memory
+instruction_memory = ["00000000000000000000000000010011"] * 1024
+
+test_name = "shift"
+with open("tests/task1/"+test_name+".bin", "rb") as file:
+    data = file.read()
+
+# Assuming each instruction is 4 bytes (32 bits)
+for i in range(0, min(len(data) // 4, 1024)):
+    word = data[i*4:(i+1)*4]
+    instruction_memory[i] = format(int.from_bytes(word, byteorder='little'), '032b')
+
+### Data Memory
+data_memory = [0] * 4096
+
+### Program counter
+pc = 0
+MAX_INSTRUCTIONS = 20 #change to more later
+for _ in range(MAX_INSTRUCTIONS):
+    instruction = instruction_memory[pc]
+    decode_instruction(instruction)
+    pc += 1
+
+'''### Print Register File
+with open("tests/result.res", "w") as file:
+    for i in range(len(registerfile)):
+        reg = format(registerfile[i] & 0xFFFFFFFF, '032b')
+        file.write(reg)
+        print(f"x{i}:", reg, sep="\t")'''
