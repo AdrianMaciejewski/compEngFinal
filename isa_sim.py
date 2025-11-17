@@ -5,17 +5,8 @@
 #                    Branch: BEQ, BNE, BLT, BGE
 #                    J-type: JAL
 
-def exiting_routine():    
-    with open("tests/results/"+test_name+".res", "wb") as file:
-        for i in range(len(registerfile)):
-            reg = registerfile[i]
-            # ensure 32-bit two's complement signed value
-            reg32 = reg & 0xFFFFFFFF
-            if reg32 & 0x80000000:
-                reg32 -= 0x100000000
-            file.write(reg32.to_bytes(4, byteorder='little', signed=True))
-            #print(f"x{i}:", reg, sep="\t")
-    exit(0)
+from bitstring import BitArray
+
 
 def derive_funct3_r(funct3: str, funct7: str) -> str:
     if funct3=="000":
@@ -143,9 +134,8 @@ def decode_instruction(instruction: str) -> str:
         imm_10_5 = instruction[1:7]
         imm_11 = instruction[24]
         imm_12 = instruction[0]
-        imm = (int(imm_12 + imm_11 + imm_10_5 + imm_4_1 + "0", 2)) #I hope this is right
-        if imm & (1 << 11): # sign-extend negative immediate
-            imm -= 1 << 12
+        imm_bin = imm_12 + imm_11 + imm_10_5 + imm_4_1 + "0"
+        imm = BitArray(bin=imm_bin).int
         if funct3=="000": #BEQ
             if registerfile[rs1] == registerfile[rs2]:
                 pc += (imm // 4) - 1
@@ -155,8 +145,15 @@ def decode_instruction(instruction: str) -> str:
         elif funct3=="100": #BLT
             if registerfile[rs1] < registerfile[rs2]:
                 pc += (imm // 4) - 1
+        elif funct3=="110": #BLTU
+            if to_unsigned(registerfile[rs1]) < to_unsigned(registerfile[rs2]):
+                pc += (imm // 4) - 1
         elif funct3=="101": #BGE
             if registerfile[rs1] >= registerfile[rs2]:
+                pc += (imm // 4) - 1        
+        elif funct3=="111": #BGEU
+            imm = int(imm_bin, 2) # unsigned
+            if to_unsigned(registerfile[rs1]) >= to_unsigned(registerfile[rs2]):
                 pc += (imm // 4) - 1
         else:
             raise Exception(f"invalid opcode: func3 '{funct3}', line {pc+1}")
@@ -213,12 +210,29 @@ def ALU(opc: str, a: int, b: int) -> int:
 rd = 0
 registerfile = [0] * 32
 
+def to_unsigned(value: int) -> int:
+    """Convert a signed integer to its unsigned 32-bit representation"""
+    return value & 0xFFFFFFFF
+
 ### Instruction Memory
 instruction_memory = ["00000000000000000000000000010011"] * 1024
 
-test_name = "shift2"
-with open("tests/task1/"+test_name+".bin", "rb") as file:
+test_name = "branchtrap"
+with open("tests/task2/"+test_name+".bin", "rb") as file:
     data = file.read()
+
+def exiting_routine():    
+    with open("tests/results/"+test_name+".res", "wb") as file:
+        for i in range(len(registerfile)):
+            reg = registerfile[i]
+            # ensure 32-bit two's complement signed value
+            reg32 = reg & 0xFFFFFFFF
+            if reg32 & 0x80000000:
+                reg32 -= 0x100000000
+            file.write(reg32.to_bytes(4, byteorder='little', signed=True))
+            #print(f"x{i}:", reg, sep="\t")
+    exit(0)
+
 
 # Assuming each instruction is 4 bytes (32 bits)
 for i in range(0, min(len(data) // 4, 1024)):
@@ -230,15 +244,8 @@ data_memory = [0] * 4096
 
 ### Program counter
 pc = 0
-MAX_INSTRUCTIONS = 20 #change to more later
-for _ in range(MAX_INSTRUCTIONS):
+while True: # main loop
+    print(f"PC: {pc}")
     instruction = instruction_memory[pc]
     decode_instruction(instruction)
     pc += 1
-
-'''### Print Register File
-with open("tests/result.res", "w") as file:
-    for i in range(len(registerfile)):
-        reg = format(registerfile[i] & 0xFFFFFFFF, '032b')
-        file.write(reg)
-        print(f"x{i}:", reg, sep="\t")'''
