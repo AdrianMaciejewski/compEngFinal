@@ -36,7 +36,7 @@ def derive_funct3_r(funct3: str, funct7: str) -> str:
     elif funct3=="101":
         if funct7=="0000000":
             return "SRL"
-        elif funct7=="00100000":
+        elif funct7=="0100000":
             return "SRA"
         else:
             raise Exception(f"invalid opcode: func7 '{funct7}', line {pc+1}")
@@ -199,7 +199,9 @@ def ALU(opc: str, a: int, b: int) -> int:
     elif opc=="SRL":
         registerfile[rd] = (a % 0x100000000) >> (b & 0x1F)
     elif opc=="SRA":
-        registerfile[rd] = a >> (b & 0x1F)
+        mask = 1 << 31
+        a_signed = (a ^ mask) - mask
+        registerfile[rd] = a_signed >> b
     elif opc=="SLT":
         registerfile[rd] = 1 if a<b else 0
     elif opc=="SLTU":
@@ -214,7 +216,7 @@ registerfile = [0] * 32
 ### Instruction Memory
 instruction_memory = ["00000000000000000000000000010011"] * 1024
 
-test_name = "shift"
+test_name = "shift2"
 with open("tests/task1/"+test_name+".bin", "rb") as file:
     data = file.read()
 
