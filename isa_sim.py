@@ -115,7 +115,7 @@ def decode_instruction(instruction: str) -> str:
         address = BitArray(bin=registerfile[rs1]).int + imm
         match funct3:
             case "010": #LW
-                registerfile[rd] = data_memory[address]
+                registerfile[rd] = data_memory[address] + data_memory[address+1] + data_memory[address+2] + data_memory[address+3]
             case "000": #LB
                 byte = data_memory[address]
             case _:
@@ -137,7 +137,10 @@ def decode_instruction(instruction: str) -> str:
             imm -= 1 << 12
         address =  BitArray(bin=registerfile[rs1]).int + imm
         if funct3=="010": #SW
-            data_memory[address] = registerfile[rs2]
+            data_memory[address] = registerfile[rs2][0:8]
+            data_memory[address+1] = registerfile[rs2][8:16]
+            data_memory[address+2] = registerfile[rs2][16:24]
+            data_memory[address+3] = registerfile[rs2][24:32]
         else:
             raise Exception(f"invalid opcode: func3 '{funct3}', line {pc+1}")
     
@@ -290,7 +293,7 @@ if __name__ == "__main__":
         print("Usage: isa_sim.py <binary_input_file>")
         sys.exit(1)
 
-    input_path =  sys.argv[1] #R".\tests\task2\branchtrap.bin"
+    input_path =  sys.argv[1] #R".\tests\task3\string.bin"
     load_instruction_memory(input_path, instruction_memory)
     is_running = True
     while is_running:
