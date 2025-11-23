@@ -176,7 +176,7 @@ def decode_instruction(instruction: str) -> str:
         else:
             raise Exception(f"invalid opcode: func3 '{funct3}', line {pc+1}")
         
-    elif opcode=="1101111": #J-type
+    elif opcode=="1101111": #J-type (JAL)
         rd = int(instruction[20:25], 2)
         imm_19_12 = instruction[12:20]
         imm_11 = instruction[11]
@@ -185,21 +185,28 @@ def decode_instruction(instruction: str) -> str:
         
         imm_bin = imm_20 + imm_19_12 + imm_11 + imm_10_1 + "0"
         imm = BitArray(bin=imm_bin).int
-        registerfile[rd] = (pc) * 4 # store return address
-        pc += (imm // 4)
+        
+        if rd != 0:
+            registerfile[rd] = (pc + 1) * 4 # store return address
+        pc += imm // 4 # jump
+        
         was_jumped = True
         
     elif opcode=="1100111": #JALR
         rd = int(instruction[20:25], 2)
         rs1 = int(instruction[12:17], 2)
-        imm = int(instruction[:12], 2)
+        imm_bin = instruction[:12]
+        
+        imm = BitArray(bin=imm_bin).int
+        
+        if rd != 0:
+            registerfile[rd] = (pc + 1) * 4 # store return address
         pc = (registerfile[rs1] + imm) // 4
-        registerfile[rd] = (pc) * 4 # store return address
         was_jumped = True
         
         
     elif opcode=="1110011": #ECALL
-        #print("Program exited with ecallasdasdasd")
+        print("Program exited with ecallasdasdasd")
         if registerfile[17]==10: #a7==10
             print("Program exited with ecall")
             return False, False
@@ -263,11 +270,11 @@ def load_instruction_memory(path: str, instruction_memory: list):
         instruction_memory[i] = format(int.from_bytes(word, byteorder='little'), '032b')
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        print("Usage: isa_sim.py <binary_input_file>")
-        sys.exit(1)
+    # if len(sys.argv) < 2:
+    #     print("Usage: isa_sim.py <binary_input_file>")
+    #     sys.exit(1)
 
-    input_path = sys.argv[1]
+    input_path = R".\tests\task3\recursive.bin" #sys.argv[1]
     load_instruction_memory(input_path, instruction_memory)
     is_running = True
     while is_running:
