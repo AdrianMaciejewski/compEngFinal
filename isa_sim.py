@@ -13,11 +13,11 @@ import sys, os
 pc = 0
 ### Register File
 rd = 0
-registerfile = [0] * 32
+registerfile = ["0"*32] * 32
 ### Data Memory
-data_memory = [0] * 2**20
+data_memory: list[str] = ["0"*8] * 2**20
 ### Instruction Memory
-instruction_memory = ["00000000000000000000000000010011"] * 1024
+instruction_memory = ["0"*32] * 1024
 
 def derive_funct3_r(funct3: str, funct7: str) -> str:
     if funct3=="000":
@@ -88,7 +88,7 @@ def decode_instruction(instruction: str) -> str:
         ALUOpcode = derive_funct3_r(funct3, funct7)
         #print(funct7, rs2, rs1, funct3, rd)
         #print(opcode)
-        ALU(ALUOpcode, registerfile[rs1], registerfile[rs2])
+        ALU(ALUOpcode, BitArray(bin=registerfile[rs1]).int, BitArray(bin=registerfile[rs2]).int)
 
     elif opcode=="0010011": #I-type
         funct3 = instruction[17:20]
@@ -103,7 +103,7 @@ def decode_instruction(instruction: str) -> str:
             imm = int(instruction[:12], 2)
             if imm & (1 << 11): # sign-extend negative immediate
                 imm -= 1 << 12
-        ALU(ALUOpcode, registerfile[rs1], imm)
+        ALU(ALUOpcode, BitArray(bin=registerfile[rs1]).int, imm)
     
     elif opcode=="0000011": #Load I-type
         funct3 = instruction[17:20]
@@ -112,16 +112,19 @@ def decode_instruction(instruction: str) -> str:
         imm = int(instruction[:12], 2)
         if imm & (1 << 11): # sign-extend negative immediate
             imm -= 1 << 12
-        address = registerfile[rs1] + imm
-        if funct3=="010": #LW
-            registerfile[rd] = data_memory[address]
-        else:
-            raise Exception(f"invalid opcode: func3 '{funct3}', line {pc+1}")
+        address = BitArray(bin=registerfile[rs1]).int + imm
+        match funct3:
+            case "010": #LW
+                registerfile[rd] = data_memory[address]
+            case "000": #LB
+                byte = data_memory[address]
+            case _:
+                raise Exception(f"invalid opcode: func3 '{funct3}', line {pc+1}")
     
     elif opcode=="0110111": #Load U-type (LUI)
         rd = int(instruction[20:25], 2)
         imm = int(instruction[:20], 2)
-        registerfile[rd] = imm << 12
+        registerfile[rd] = int_to_twos_complement(imm << 12, 32)
     
     elif opcode=="0100011": #S-type
         funct3 = instruction[17:20]
@@ -132,7 +135,7 @@ def decode_instruction(instruction: str) -> str:
         imm = int(imm_11_5 + imm_4_0, 2)
         if imm & (1 << 11): # sign-extend negative immediate
             imm -= 1 << 12
-        address = registerfile[rs1] + imm
+        address =  BitArray(bin=registerfile[rs1]).int + imm
         if funct3=="010": #SW
             data_memory[address] = registerfile[rs2]
         else:
@@ -149,28 +152,28 @@ def decode_instruction(instruction: str) -> str:
         imm_bin = imm_12 + imm_11 + imm_10_5 + imm_4_1 + "0"
         imm = BitArray(bin=imm_bin).int
         if funct3=="000": #BEQ
-            if registerfile[rs1] == registerfile[rs2]:
+            if twos_complement_to_int(registerfile[rs1]) == twos_complement_to_int(registerfile[rs2]):
                 pc += (imm // 4)
                 was_jumped = True
         elif funct3=="001": #BNE
-            if registerfile[rs1] != registerfile[rs2]:
+            if twos_complement_to_int(registerfile[rs1]) != twos_complement_to_int(registerfile[rs2]):
                 pc += (imm // 4)
                 was_jumped = True
         elif funct3=="100": #BLT
-            if registerfile[rs1] < registerfile[rs2]:
+            if twos_complement_to_int(registerfile[rs1]) < twos_complement_to_int(registerfile[rs2]):
                 pc += (imm // 4)
                 was_jumped = True
         elif funct3=="110": #BLTU
-            if to_unsigned(registerfile[rs1]) < to_unsigned(registerfile[rs2]):
+            if to_unsigned(twos_complement_to_int(registerfile[rs1])) < to_unsigned(twos_complement_to_int(registerfile[rs2])):
                 pc += (imm // 4)
                 was_jumped = True
         elif funct3=="101": #BGE
-            if registerfile[rs1] >= registerfile[rs2]:
+            if twos_complement_to_int(registerfile[rs1]) >= twos_complement_to_int(registerfile[rs2]):
                 pc += (imm // 4)
                 was_jumped = True
         elif funct3=="111": #BGEU
             imm = int(imm_bin, 2) # unsigned
-            if to_unsigned(registerfile[rs1]) >= to_unsigned(registerfile[rs2]):
+            if to_unsigned(twos_complement_to_int(registerfile[rs1])) >= to_unsigned(twos_complement_to_int(registerfile[rs2])):
                 pc += (imm // 4)
                 was_jumped = True
         else:
@@ -187,7 +190,7 @@ def decode_instruction(instruction: str) -> str:
         imm = BitArray(bin=imm_bin).int
         
         if rd != 0:
-            registerfile[rd] = (pc + 1) * 4 # store return address
+            registerfile[rd] = int_to_twos_complement((pc + 1) * 4, 32) # store return address
         pc += imm // 4 # jump
         
         was_jumped = True
@@ -200,14 +203,14 @@ def decode_instruction(instruction: str) -> str:
         imm = BitArray(bin=imm_bin).int
         
         if rd != 0:
-            registerfile[rd] = (pc + 1) * 4 # store return address
-        pc = (registerfile[rs1] + imm) // 4
+            registerfile[rd] = int_to_twos_complement((pc + 1) * 4, 32) # store return address
+        pc = (BitArray(bin=registerfile[rs1]).int + imm) // 4
         was_jumped = True
         
         
     elif opcode=="1110011": #ECALL
         print("Program exited with ecallasdasdasd")
-        if registerfile[17]==10: #a7==10
+        if twos_complement_to_int(registerfile[17])==10: #a7==10
             print("Program exited with ecall")
             return False, False
 
@@ -219,39 +222,34 @@ def ALU(opc: str, a: int, b: int) -> int:
     global registerfile, rd
 
     if opc=="ADD":
-        registerfile[rd] = a+b
+        result = a+b
     elif opc=="SUB":
-        registerfile[rd] = a-b
+        result = a-b
     elif opc=="XOR":
-        registerfile[rd] = a^b
+        result = a^b
     elif opc=="OR":
-        registerfile[rd] = a|b
+        result = a|b
     elif opc=="AND":
-        registerfile[rd] = a&b
+        result = a&b
     elif opc=="SLL":
-        registerfile[rd] = a<<(b & 0x1F)
+        result = a<<(b & 0x1F)
     elif opc=="SRL":
-        registerfile[rd] = (a % 0x100000000) >> (b & 0x1F)
+        result = (a % 0x100000000) >> (b & 0x1F)
     elif opc=="SRA":
-        mask = 1 << 31
-        a_signed = (a ^ mask) - mask
-        registerfile[rd] = a_signed >> b
+        result = a >> (b & 0x1F)
     elif opc=="SLT":
-        registerfile[rd] = 1 if a<b else 0
+        result = 1 if a<b else 0
     elif opc=="SLTU":
-        registerfile[rd] = 1 if (a%0x100000000)<(b%0x100000000) else 0
+        result = 1 if (a%0x100000000)<(b%0x100000000) else 0
     else:
         raise Exception(f"invalid ALU opcode '{opc}' in line {pc}")
+    registerfile[rd] = int_to_twos_complement(result, 32)
 
 def write_results(test_name: str):    
     with open("tests/results/"+test_name+".res", "wb") as file:
         for i in range(len(registerfile)):
             reg = registerfile[i]
-            # ensure 32-bit two's complement signed value
-            reg32 = reg & 0xFFFFFFFF
-            if reg32 & 0x80000000:
-                reg32 -= 0x100000000
-            file.write(reg32.to_bytes(4, byteorder='little', signed=True))
+            file.write(twos_complement_to_int(reg).to_bytes(4, byteorder='little', signed=True))
             #print(f"x{i}:", reg, sep="\t")
 
 
@@ -269,12 +267,30 @@ def load_instruction_memory(path: str, instruction_memory: list):
         word = data[i*4:(i+1)*4]
         instruction_memory[i] = format(int.from_bytes(word, byteorder='little'), '032b')
 
-if __name__ == "__main__":
-    # if len(sys.argv) < 2:
-    #     print("Usage: isa_sim.py <binary_input_file>")
-    #     sys.exit(1)
+def int_to_twos_complement(value, bits):
+    """Convert a signed integer to a two's complement binary string of length bits."""
+    if value < 0:
+        value = (1 << bits) + value   # add 2^bits
+    
+    return format(value & ((1 << bits) - 1), f"0{bits}b")
 
-    input_path = R".\tests\task3\recursive.bin" #sys.argv[1]
+def twos_complement_to_int(b):
+    """Convert a two's complement binary string to a signed integer."""
+    n = len(b)              # number of bits
+    value = int(b, 2)       # interpret as unsigned first
+    
+    if value & (1 << (n - 1)):   # if MSB = 1 → negative number
+        value -= 1 << n          # subtract 2^n
+    
+    return value
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        print("Usage: isa_sim.py <binary_input_file>")
+        sys.exit(1)
+
+    input_path =  sys.argv[1] #R".\tests\task2\branchtrap.bin"
     load_instruction_memory(input_path, instruction_memory)
     is_running = True
     while is_running:
