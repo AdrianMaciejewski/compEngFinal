@@ -6,7 +6,18 @@
 #                    J-type: JAL
 
 from bitstring import BitArray
+import sys, os
 
+
+### Program counter
+pc = 0
+### Register File
+rd = 0
+registerfile = [0] * 32
+### Data Memory
+data_memory = [0] * 2**20
+### Instruction Memory
+instruction_memory = ["00000000000000000000000000010011"] * 1024
 
 def derive_funct3_r(funct3: str, funct7: str) -> str:
     if funct3=="000":
@@ -66,6 +77,7 @@ def derive_funct3_i(funct3: str, funct7: str) -> str:
 def decode_instruction(instruction: str) -> str:
     global rd, registerfile, pc
     
+    was_jumped = False
     opcode = instruction[25:]
     if opcode=="0110011": #R-type
         funct7 = instruction[:7]
@@ -139,22 +151,28 @@ def decode_instruction(instruction: str) -> str:
         if funct3=="000": #BEQ
             if registerfile[rs1] == registerfile[rs2]:
                 pc += (imm // 4)
+                was_jumped = True
         elif funct3=="001": #BNE
             if registerfile[rs1] != registerfile[rs2]:
                 pc += (imm // 4)
+                was_jumped = True
         elif funct3=="100": #BLT
             if registerfile[rs1] < registerfile[rs2]:
                 pc += (imm // 4)
+                was_jumped = True
         elif funct3=="110": #BLTU
             if to_unsigned(registerfile[rs1]) < to_unsigned(registerfile[rs2]):
                 pc += (imm // 4)
+                was_jumped = True
         elif funct3=="101": #BGE
             if registerfile[rs1] >= registerfile[rs2]:
                 pc += (imm // 4)
+                was_jumped = True
         elif funct3=="111": #BGEU
             imm = int(imm_bin, 2) # unsigned
             if to_unsigned(registerfile[rs1]) >= to_unsigned(registerfile[rs2]):
                 pc += (imm // 4)
+                was_jumped = True
         else:
             raise Exception(f"invalid opcode: func3 '{funct3}', line {pc+1}")
         
@@ -169,6 +187,7 @@ def decode_instruction(instruction: str) -> str:
         imm = BitArray(bin=imm_bin).int
         registerfile[rd] = (pc) * 4 # store return address
         pc += (imm // 4)
+        was_jumped = True
         
     elif opcode=="1100111": #JALR
         rd = int(instruction[20:25], 2)
@@ -176,16 +195,18 @@ def decode_instruction(instruction: str) -> str:
         imm = int(instruction[:12], 2)
         pc = (registerfile[rs1] + imm) // 4
         registerfile[rd] = (pc) * 4 # store return address
+        was_jumped = True
         
         
     elif opcode=="1110011": #ECALL
-        print("Program exited with ecallasdasdasd")
+        #print("Program exited with ecallasdasdasd")
         if registerfile[17]==10: #a7==10
             print("Program exited with ecall")
-            exiting_routine()
+            return False, False
 
     else:
         raise Exception(f"invalid opcode '{opcode}' in line {pc}")
+    return True, was_jumped
     
 def ALU(opc: str, a: int, b: int) -> int:
     global registerfile, rd
@@ -215,22 +236,7 @@ def ALU(opc: str, a: int, b: int) -> int:
     else:
         raise Exception(f"invalid ALU opcode '{opc}' in line {pc}")
 
-### Register File
-rd = 0
-registerfile = [0] * 32
-
-def to_unsigned(value: int) -> int:
-    """Convert a signed integer to its unsigned 32-bit representation"""
-    return value & 0xFFFFFFFF
-
-### Instruction Memory
-instruction_memory = ["00000000000000000000000000010011"] * 1024
-
-test_name = "loop"
-with open("tests/task3/"+test_name+".bin", "rb") as file:
-    data = file.read()
-
-def exiting_routine():    
+def write_results(test_name: str):    
     with open("tests/results/"+test_name+".res", "wb") as file:
         for i in range(len(registerfile)):
             reg = registerfile[i]
@@ -240,21 +246,35 @@ def exiting_routine():
                 reg32 -= 0x100000000
             file.write(reg32.to_bytes(4, byteorder='little', signed=True))
             #print(f"x{i}:", reg, sep="\t")
-    exit(0)
 
 
-# Assuming each instruction is 4 bytes (32 bits)
-for i in range(0, min(len(data) // 4, 1024)):
-    word = data[i*4:(i+1)*4]
-    instruction_memory[i] = format(int.from_bytes(word, byteorder='little'), '032b')
+def to_unsigned(value: int) -> int:
+    """Convert a signed integer to its unsigned 32-bit representation"""
+    return value & 0xFFFFFFFF
 
-### Data Memory
-data_memory = [0] * 2**20
 
-### Program counter
-pc = 0
-while True: # main loop
-    #print(f"PC: {pc}")
-    instruction = instruction_memory[pc]
-    decode_instruction(instruction)
-    pc += 1
+def load_instruction_memory(path: str, instruction_memory: list):        
+    with open(path, "rb") as file:
+        data = file.read()
+    
+    # Assuming each instruction is 4 bytes (32 bits)
+    for i in range(0, min(len(data) // 4, 1024)):
+        word = data[i*4:(i+1)*4]
+        instruction_memory[i] = format(int.from_bytes(word, byteorder='little'), '032b')
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        print("Usage: isa_sim.py <binary_input_file>")
+        sys.exit(1)
+
+    input_path = sys.argv[1]
+    load_instruction_memory(input_path, instruction_memory)
+    is_running = True
+    while is_running:
+        instruction = instruction_memory[pc]
+        is_running, was_jumped = decode_instruction(instruction)
+        if not was_jumped:
+            pc += 1
+    
+    test_name = os.path.splitext(os.path.basename(input_path))[0]
+    write_results(test_name)
