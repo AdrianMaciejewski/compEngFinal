@@ -86,7 +86,7 @@ def decode_instruction(instruction: str) -> str:
         ALUOpcode = derive_funct3_i(funct3, funct7)
         if ALUOpcode in ["SLL", "SRL", "SRA"]: # these functions only use 5 bits for the immidiate, other bits are funct7
             imm = int(instruction[7:12], 2)
-            print(imm)
+            #print(imm)
         else:
             imm = int(instruction[:12], 2)
             if imm & (1 << 11): # sign-extend negative immediate
@@ -138,23 +138,23 @@ def decode_instruction(instruction: str) -> str:
         imm = BitArray(bin=imm_bin).int
         if funct3=="000": #BEQ
             if registerfile[rs1] == registerfile[rs2]:
-                pc += (imm // 4) - 1
+                pc += (imm // 4)
         elif funct3=="001": #BNE
             if registerfile[rs1] != registerfile[rs2]:
-                pc += (imm // 4) - 1
+                pc += (imm // 4)
         elif funct3=="100": #BLT
             if registerfile[rs1] < registerfile[rs2]:
-                pc += (imm // 4) - 1
+                pc += (imm // 4)
         elif funct3=="110": #BLTU
             if to_unsigned(registerfile[rs1]) < to_unsigned(registerfile[rs2]):
-                pc += (imm // 4) - 1
+                pc += (imm // 4)
         elif funct3=="101": #BGE
             if registerfile[rs1] >= registerfile[rs2]:
-                pc += (imm // 4) - 1        
+                pc += (imm // 4)
         elif funct3=="111": #BGEU
             imm = int(imm_bin, 2) # unsigned
             if to_unsigned(registerfile[rs1]) >= to_unsigned(registerfile[rs2]):
-                pc += (imm // 4) - 1
+                pc += (imm // 4)
         else:
             raise Exception(f"invalid opcode: func3 '{funct3}', line {pc+1}")
         
@@ -164,19 +164,28 @@ def decode_instruction(instruction: str) -> str:
         imm_11 = instruction[11]
         imm_10_1 = instruction[1:11]
         imm_20 = instruction[0]
-        imm = (int(imm_20 + imm_19_12 + imm_11 + imm_10_1 + "0", 2))
-        if imm & (1 << 11): # sign-extend negative immediate
-            imm -= 1 << 12
-        registerfile[rd] = (pc + 1)
-        pc += (imm // 4) - 1
+        
+        imm_bin = imm_20 + imm_19_12 + imm_11 + imm_10_1 + "0"
+        imm = BitArray(bin=imm_bin).int
+        registerfile[rd] = (pc) * 4 # store return address
+        pc += (imm // 4)
+        
+    elif opcode=="1100111": #JALR
+        rd = int(instruction[20:25], 2)
+        rs1 = int(instruction[12:17], 2)
+        imm = int(instruction[:12], 2)
+        pc = (registerfile[rs1] + imm) // 4
+        registerfile[rd] = (pc) * 4 # store return address
+        
         
     elif opcode=="1110011": #ECALL
+        print("Program exited with ecallasdasdasd")
         if registerfile[17]==10: #a7==10
             print("Program exited with ecall")
             exiting_routine()
 
     else:
-        raise Exception(f"invalid opcode '{opcode}' in line {pc+1}")
+        raise Exception(f"invalid opcode '{opcode}' in line {pc}")
     
 def ALU(opc: str, a: int, b: int) -> int:
     global registerfile, rd
@@ -204,7 +213,7 @@ def ALU(opc: str, a: int, b: int) -> int:
     elif opc=="SLTU":
         registerfile[rd] = 1 if (a%0x100000000)<(b%0x100000000) else 0
     else:
-        raise Exception(f"invalid ALU opcode '{opc}' in line {pc+1}")
+        raise Exception(f"invalid ALU opcode '{opc}' in line {pc}")
 
 ### Register File
 rd = 0
@@ -217,8 +226,8 @@ def to_unsigned(value: int) -> int:
 ### Instruction Memory
 instruction_memory = ["00000000000000000000000000010011"] * 1024
 
-test_name = "branchtrap"
-with open("tests/task2/"+test_name+".bin", "rb") as file:
+test_name = "loop"
+with open("tests/task3/"+test_name+".bin", "rb") as file:
     data = file.read()
 
 def exiting_routine():    
@@ -240,12 +249,12 @@ for i in range(0, min(len(data) // 4, 1024)):
     instruction_memory[i] = format(int.from_bytes(word, byteorder='little'), '032b')
 
 ### Data Memory
-data_memory = [0] * 4096
+data_memory = [0] * 2**20
 
 ### Program counter
 pc = 0
 while True: # main loop
-    print(f"PC: {pc}")
+    #print(f"PC: {pc}")
     instruction = instruction_memory[pc]
     decode_instruction(instruction)
     pc += 1
