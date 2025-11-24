@@ -266,7 +266,9 @@ def ALU(opc: str, a: int, b: int) -> int:
         result = 1 if (a%0x100000000)<(b%0x100000000) else 0
     else:
         raise Exception(f"invalid ALU opcode '{opc}' in line {pc}")
-    registerfile[rd] = int_to_twos_complement(result, 32)
+    
+    if rd != 0:
+        registerfile[rd] = int_to_twos_complement(result, 32)
 
 def write_results(test_name: str):    
     with open("tests/results/"+test_name+".res", "wb") as file:
@@ -337,11 +339,11 @@ def copy_instruction_memory_to_data_memory(instruction_memory, data_memory):
         data_memory[i*4 + 3] = instruction[24:32]
 
 if __name__ == "__main__":
-    # if len(sys.argv) < 2:
-    #     print("Usage: isa_sim.py <binary_input_file>")
-    #     sys.exit(1)
+    if len(sys.argv) < 2:
+        print("Usage: isa_sim.py <binary_input_file>")
+        sys.exit(1)
 
-    input_path = R".\tests\task4\t14.bin" #sys.argv[1]
+    input_path = sys.argv[1] #R".\tests\task4\t15.bin"
     load_instruction_memory(input_path, instruction_memory)
     copy_instruction_memory_to_data_memory(instruction_memory, data_memory)
     
