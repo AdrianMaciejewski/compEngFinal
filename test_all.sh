@@ -1,6 +1,3 @@
-#!/bin/sh
-# ...existing code...
-
 # Run all .res tests found under tests/task* and compare them to tests/results
 clear
 

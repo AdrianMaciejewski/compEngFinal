@@ -1,6 +1,6 @@
 import sys, os
 
-from utils import twos_complement_to_int, sign_extend, zero_extend
+from utils import int_to_twos_complement, twos_complement_to_int, sign_extend, zero_extend
 
 ### Program counter
 pc = 0
