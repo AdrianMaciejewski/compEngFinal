@@ -10,7 +10,7 @@ for solution in ./tests/task*/*.res; do
     testname=$(basename "$solution")
     expected="./tests/results/$testname"
 
-    # If expected missing print aligned missing message and continue
+    # If expected is missing, print aligned missing message and continue
     if [ ! -e "$expected" ]; then
         printf "%3d) %-20.20s: MISSING expected %s\n" "$i" "$testname" "$expected" >&2
         i=$((i+1))
