@@ -29,4 +29,3 @@ for solution in ./tests/task*/*.res; do
 
     i=$((i+1))
 done
-# ...existing code...
