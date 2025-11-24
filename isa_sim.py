@@ -147,6 +147,11 @@ def decode_instruction(instruction: str) -> str:
         
         # RISC-V stores are little-endian, because program memory is little-endian
         match funct3:
+            case "000": #SB
+                data_memory[address] = registerfile[rs2][24:32]
+            case "001": #SH
+                data_memory[address] = registerfile[rs2][24:32]
+                data_memory[address+1] = registerfile[rs2][16:24]
             case "010": #SW
                 data_memory[address] = registerfile[rs2][24:32]
                 data_memory[address+1] = registerfile[rs2][16:24]
@@ -328,11 +333,11 @@ def copy_instruction_memory_to_data_memory(instruction_memory, data_memory):
         data_memory[i*4 + 3] = instruction[24:32]
 
 if __name__ == "__main__":
-    # if len(sys.argv) < 2:
-    #     print("Usage: isa_sim.py <binary_input_file>")
-    #     sys.exit(1)
+    if len(sys.argv) < 2:
+        print("Usage: isa_sim.py <binary_input_file>")
+        sys.exit(1)
 
-    input_path = R".\tests\task3\string.bin" #sys.argv[1]
+    input_path = sys.argv[1] #R".\tests\task3\width.bin"
     load_instruction_memory(input_path, instruction_memory)
     copy_instruction_memory_to_data_memory(instruction_memory, data_memory)
     
