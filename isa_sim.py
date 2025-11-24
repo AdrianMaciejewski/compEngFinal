@@ -1,10 +1,3 @@
-#Supported instruction: R-type: ADD, SUB, AND, OR, XOR, SLL, SRL, SRA, SLT, SLTU
-#                    I-type: ADDI, ANDI, ORI, XORI, SLLI, SRLI, SRAI, SLTI, SLTIU
-#                    Load: LW, LI
-#                    Store: SW
-#                    Branch: BEQ, BNE, BLT, BGE
-#                    J-type: JAL
-
 import sys, os
 
 from utils import *
