@@ -295,9 +295,6 @@ def load_instruction_memory(path: str, instruction_memory: list):
         word = data[i*4:(i+1)*4]
         instruction_memory[i] = format(int.from_bytes(word, byteorder='little'), '032b')
 
-def bytes_to_bin_string(b):
-    return ''.join(f'{byte:08b}' for byte in b)
-
 def copy_instruction_memory_to_data_memory(instruction_memory, data_memory):
     """Copy instruction memory to data memory - a.k.a. the program is loaded into data memory"""
     for i in range(len(instruction_memory)):
