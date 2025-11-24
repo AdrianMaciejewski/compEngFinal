@@ -134,6 +134,11 @@ def decode_instruction(instruction: str) -> str:
         imm = int(instruction[:20], 2)
         registerfile[rd] = int_to_twos_complement(imm << 12, 32)
     
+    elif opcode=="0010111": # U-Type AUIPC
+        rd = int(instruction[20:25], 2)
+        imm = int(instruction[:20], 2)
+        registerfile[rd] =  int_to_twos_complement(pc * 4 + (imm << 12), 32)
+    
     elif opcode=="0100011": #S-type
         funct3 = instruction[17:20]
         rs1 = int(instruction[12:17], 2)
@@ -224,8 +229,7 @@ def decode_instruction(instruction: str) -> str:
         if rd != 0:
             registerfile[rd] = int_to_twos_complement((pc + 1) * 4, 32) # store return address
         pc = (BitArray(bin=registerfile[rs1]).int + imm) // 4
-        was_jumped = True
-        
+        was_jumped = True        
         
     elif opcode=="1110011": #ECALL
         print("Program exited with ecallasdasdasd")
@@ -333,11 +337,11 @@ def copy_instruction_memory_to_data_memory(instruction_memory, data_memory):
         data_memory[i*4 + 3] = instruction[24:32]
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        print("Usage: isa_sim.py <binary_input_file>")
-        sys.exit(1)
+    # if len(sys.argv) < 2:
+    #     print("Usage: isa_sim.py <binary_input_file>")
+    #     sys.exit(1)
 
-    input_path = sys.argv[1] #R".\tests\task3\width.bin"
+    input_path = R".\tests\task4\t14.bin" #sys.argv[1]
     load_instruction_memory(input_path, instruction_memory)
     copy_instruction_memory_to_data_memory(instruction_memory, data_memory)
     
