@@ -138,7 +138,7 @@ def derive_funct3_i(funct3: str, funct7: str) -> str:
         raise Exception(f"invalid opcode: func3 '{funct3}', line {pc}")
 
 def decode_instruction(instruction: str) -> str:
-    global pc, registerfile, rd
+    global pc, registerfile
     was_jumped = False
     opcode = instruction[25:]
     if opcode=="0110011": #R-type
