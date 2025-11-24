@@ -113,17 +113,19 @@ def decode_instruction(instruction: str) -> str:
         if imm & (1 << 11): # sign-extend negative immediate
             imm -= 1 << 12
         address = BitArray(bin=registerfile[rs1]).int + imm
+        
+        # RISC-V loads are little-endian, because program memory is little-endian
         match funct3:
             case "000": #LB
                 registerfile[rd] = sign_extend(data_memory[address], 32)
             case "001": #LH
-                registerfile[rd] = sign_extend(data_memory[address] + data_memory[address+1], 32)
+                registerfile[rd] = sign_extend(data_memory[address+1] + data_memory[address], 32)
             case "010": #LW
-                registerfile[rd] = data_memory[address] + data_memory[address+1] + data_memory[address+2] + data_memory[address+3]
+                registerfile[rd] = data_memory[address+3] + data_memory[address+2] + data_memory[address+1] + data_memory[address]
             case "100": #LBU
                 registerfile[rd] = zero_extend(data_memory[address], 32)
             case "101": #LHU
-                registerfile[rd] = zero_extend(data_memory[address] + data_memory[address+1], 32)
+                registerfile[rd] = zero_extend(data_memory[address+1] + data_memory[address], 32)
             case _:
                 raise Exception(f"invalid opcode: func3 '{funct3}', line {pc+1}")
     
@@ -142,13 +144,16 @@ def decode_instruction(instruction: str) -> str:
         if imm & (1 << 11): # sign-extend negative immediate
             imm -= 1 << 12
         address =  BitArray(bin=registerfile[rs1]).int + imm
-        if funct3=="010": #SW
-            data_memory[address] = registerfile[rs2][0:8]
-            data_memory[address+1] = registerfile[rs2][8:16]
-            data_memory[address+2] = registerfile[rs2][16:24]
-            data_memory[address+3] = registerfile[rs2][24:32]
-        else:
-            raise Exception(f"invalid opcode: func3 '{funct3}', line {pc+1}")
+        
+        # RISC-V stores are little-endian, because program memory is little-endian
+        match funct3:
+            case "010": #SW
+                data_memory[address] = registerfile[rs2][24:32]
+                data_memory[address+1] = registerfile[rs2][16:24]
+                data_memory[address+2] = registerfile[rs2][8:16]
+                data_memory[address+3] = registerfile[rs2][0:8]
+            case _:
+                raise Exception(f"invalid opcode: func3 '{funct3}', line {pc+1}")
     
     elif opcode=="1100011": #B-type
         funct3 = instruction[17:20]
@@ -323,11 +328,11 @@ def copy_instruction_memory_to_data_memory(instruction_memory, data_memory):
         data_memory[i*4 + 3] = instruction[24:32]
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        print("Usage: isa_sim.py <binary_input_file>")
-        sys.exit(1)
+    # if len(sys.argv) < 2:
+    #     print("Usage: isa_sim.py <binary_input_file>")
+    #     sys.exit(1)
 
-    input_path = sys.argv[1] #R".\tests\task3\string.bin"
+    input_path = R".\tests\task3\string.bin" #sys.argv[1]
     load_instruction_memory(input_path, instruction_memory)
     copy_instruction_memory_to_data_memory(instruction_memory, data_memory)
     
