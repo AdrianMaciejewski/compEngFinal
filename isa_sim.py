@@ -13,9 +13,9 @@ import sys, os
 pc = 0
 ### Register File
 rd = 0
-registerfile = ["0"*32] * 32
+registerfile = ["0"*32] * 32 # 32 registers of 32 bits each
 ### Data Memory
-data_memory: list[str] = ["0"*8] * 2**20
+data_memory: list[str] = ["0"*8] * 2**20 # 1 MB of data memory, byte-addressable
 ### Instruction Memory
 instruction_memory = ["0"*32] * 1024
 
@@ -114,10 +114,16 @@ def decode_instruction(instruction: str) -> str:
             imm -= 1 << 12
         address = BitArray(bin=registerfile[rs1]).int + imm
         match funct3:
+            case "000": #LB
+                registerfile[rd] = sign_extend(data_memory[address], 32)
+            case "001": #LH
+                registerfile[rd] = sign_extend(data_memory[address] + data_memory[address+1], 32)
             case "010": #LW
                 registerfile[rd] = data_memory[address] + data_memory[address+1] + data_memory[address+2] + data_memory[address+3]
-            case "000": #LB
-                byte = data_memory[address]
+            case "100": #LBU
+                registerfile[rd] = zero_extend(data_memory[address], 32)
+            case "101": #LHU
+                registerfile[rd] = zero_extend(data_memory[address] + data_memory[address+1], 32)
             case _:
                 raise Exception(f"invalid opcode: func3 '{funct3}', line {pc+1}")
     
@@ -287,14 +293,44 @@ def twos_complement_to_int(b):
     
     return value
 
+def sign_extend(b: str, new_bits: int) -> str:
+    """
+    Sign-extend a two's complement binary string 'b' to 'new_bits' bits.
+    Returns a binary string.
+    """
+    sign = b[0]  # '0' or '1'
+    extension = sign * (new_bits - len(b))
+    return extension + b
+
+def zero_extend(b: str, new_bits: int) -> str:
+    """
+    Zero-extend a binary string 'b' to 'new_bits' bits.
+    Returns a binary string.
+    """
+    extension = "0" * (new_bits - len(b))
+    return extension + b
+
+
+def copy_instruction_memory_to_data_memory(instruction_memory, data_memory):
+    """Copy instruction memory to data memory - a.k.a. the program is loaded into data memory"""
+    for i in range(len(instruction_memory)):
+        instruction = instruction_memory[i]
+        instruction = "".join([instruction[0:8], instruction[8:16], instruction[16:24], instruction[24:32]][::-1]) # this is messed up but it works. This is because we reverse bits when loading instructions.
+        
+        data_memory[i*4] = instruction[0:8]
+        data_memory[i*4 + 1] = instruction[8:16]
+        data_memory[i*4 + 2] = instruction[16:24]
+        data_memory[i*4 + 3] = instruction[24:32]
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         print("Usage: isa_sim.py <binary_input_file>")
         sys.exit(1)
 
-    input_path =  sys.argv[1] #R".\tests\task3\string.bin"
+    input_path = sys.argv[1] #R".\tests\task3\string.bin"
     load_instruction_memory(input_path, instruction_memory)
+    copy_instruction_memory_to_data_memory(instruction_memory, data_memory)
+    
     is_running = True
     while is_running:
         instruction = instruction_memory[pc]
